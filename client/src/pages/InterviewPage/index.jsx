@@ -54,23 +54,187 @@ function InterviewPage() {
   const [interviewerText, setInterviewerText] = useState('');
   const [farewellMessage, setFarewellMessage] = useState('');
 
-  // TODO: Add useEffect to load interview data using getInterview(id)
+ useEffect(() => {
+  const loadInterview = async () => {
+    try {
+      const data = await getInterview(id);
+      setCurrentQuestionNum(data.currentQuestion);
+      setTotalQuestions(data.totalQuestions);
 
-  // TODO: Implement handleAudioEnded - transition to listening state after audio finishes
+      if (data.questions && data.questions.length > 0) {
+        const qIndex = data.currentQuestion - 1;
+        setCurrentQuestion(data.questions[qIndex] || data.questions[0]);
+      }
 
-  // TODO: Implement resetAnswerFields - clear text, code, evaluation, and fallback state
+      const interviewerMsgs = data.messages.filter(
+        (m) => m.role === 'interviewer'
+      );
+      if (data.currentQuestion === 1 && interviewerMsgs.length >= 1) {
+        setInterviewerText(interviewerMsgs[0].content);
+      } else if (interviewerMsgs.length > 0) {
+        setInterviewerText(interviewerMsgs[interviewerMsgs.length - 1].content);
+      }
 
-  // TODO: Implement processAnswerResult - handle interview flow transitions (complete vs next question)
+      if (data.currentQuestion === 1) {
+        const audio = location.state?.audio || data.lastAudio;
+        if (audio) {
+          setCurrentAudio(audio);
+          setInterviewerState(STATE_SPEAKING);
+        } else {
+          // Before this, the page showed "Speaking..." for a few seconds even
+          // when the backend had no audio at all, which felt broken to users.
+          // We now move straight to LISTENING so the text question is usable immediately.
+          // If this is removed, the UI will again pretend the interviewer is talking in silence.
+          setInterviewerState(STATE_LISTENING);
+        }
+      } else {
+        setInterviewerState(STATE_LISTENING);
+      }
+    } catch (error) {
+      toast.error('Failed to load interview');
+      navigate('/');
+    } finally {
+      setLoading(false);
+    }
+  };
+  loadInterview();
+}, [id, navigate, location.state]);
 
-  // TODO: Implement submitAndProcess - submit text answer and process the result
+const handleAudioEnded = () => {
+  if (interviewerState === STATE_FAREWELL) return;
+  setTimeout(() => setInterviewerState(STATE_LISTENING), 3000);
+};
 
-  // TODO: Implement handleRecordingComplete - transcribe audio blob then submit as text answer
+const resetAnswerFields = () => {
+  setTextAnswer('');
+  setCode('');
+  setCodeEvaluation(null);
+  setShowTextFallback(false);
+};
 
-  // TODO: Implement handleSubmitText - validate and submit typed answer
+const processAnswerResult = (result) => {
+  if (result.isComplete) {
+    const farewellText =
+      'Thank you for completing the interview! I really enjoyed our conversation. Let me prepare your detailed feedback report...';
+    setFarewellMessage(farewellText);
+    setInterviewerState(STATE_FAREWELL);
 
-  // TODO: Implement handleSubmitCode - evaluate code submission and process result
+    if (result.audio) {
+      setTimeout(() => {
+        setCurrentAudio(result.audio);
+        setAudioKey((prev) => prev + 1);
+      }, 100);
+      setTimeout(() => handleEndInterview(), 10000);
+    } else {
+      setTimeout(() => handleEndInterview(), 4000);
+    }
+    return;
+  }
 
-  // TODO: Implement handleEndInterview - end interview and navigate to feedback page
+  setInterviewerText(result.response);
+  setCurrentQuestionNum(result.currentQuestion);
+  setCurrentQuestion(result.question);
+  setCurrentAudio(result.audio);
+  setAudioKey((prev) => prev + 1);
+  resetAnswerFields();
+
+  if (result.audio) {
+    setInterviewerState(STATE_SPEAKING);
+  } else {
+    // The answer-submit flow is:
+    // user submits -> backend returns next question + maybe audio
+    // -> if audio exists, play it
+    // -> if audio failed, skip straight to listening with visible text.
+    // This keeps the interview moving even when TTS fails.
+    setInterviewerState(STATE_LISTENING);
+  }
+};
+
+const submitAndProcess = async (answerText) => {
+  setSubmitting(true);
+  setInterviewerState(STATE_THINKING);
+  try {
+    const result = await submitTextAnswer(id, answerText);
+    processAnswerResult(result);
+  } catch (error) {
+    toast.error(error.response?.data?.message || 'Failed to submit answer');
+    setInterviewerState(STATE_LISTENING);
+  } finally {
+    setSubmitting(false);
+  }
+};
+
+const handleRecordingComplete = async (audioBlob) => {
+  setSubmitting(true);
+  setInterviewerState(STATE_THINKING);
+  try {
+    const data = await transcribeAudio(audioBlob);
+    const answerText =
+      data.text && !data.text.startsWith('[')
+        ? data.text
+        : 'The candidate provided a verbal response.';
+
+    const result = await submitTextAnswer(id, answerText);
+    processAnswerResult(result);
+  } catch (error) {
+    toast.error(error.response?.data?.message || 'Failed to submit answer');
+    setInterviewerState(STATE_LISTENING);
+  } finally {
+    setSubmitting(false);
+  }
+};
+
+const handleSubmitText = () => {
+  if (!textAnswer.trim()) return toast.error('Please type your answer.');
+  submitAndProcess(textAnswer);
+};
+
+const handleSubmitCode = async () => {
+  if (!code.trim()) return toast.error('Please write some code.');
+  setSubmitting(true);
+  setInterviewerState(STATE_THINKING);
+  try {
+    const result = await submitCode(id, code, codeLanguage);
+    setCodeEvaluation(result.evaluation);
+    toast.success(`Code evaluated: ${result.evaluation.score}/100`);
+
+    if (result.isComplete) {
+      setFarewellMessage(
+        'Thank you for completing the interview! I really enjoyed our conversation. Let me prepare your detailed feedback report...'
+      );
+      setInterviewerState(STATE_FAREWELL);
+      if (result.audio) {
+        setTimeout(() => {
+          setCurrentAudio(result.audio);
+          setAudioKey((prev) => prev + 1);
+        }, 100);
+        setTimeout(() => handleEndInterview(), 10000);
+      } else {
+        setTimeout(() => handleEndInterview(), 4000);
+      }
+      return;
+    }
+
+    setTimeout(() => processAnswerResult(result), 2500);
+  } catch (error) {
+    toast.error('Failed to evaluate code');
+    setInterviewerState(STATE_LISTENING);
+  } finally {
+    setSubmitting(false);
+  }
+};
+
+const handleEndInterview = async () => {
+  setEnding(true);
+  try {
+    await endInterview(id);
+    navigate(`/feedback/${id}`);
+  } catch (error) {
+    toast.error('Failed to generate feedback');
+  } finally {
+    setEnding(false);
+  }
+};
 
   if (loading) {
     return (

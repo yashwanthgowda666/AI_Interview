@@ -1,6 +1,9 @@
 import { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { getInterview } from '../../services/interviewService.js';
+// We import endInterview here because feedback regeneration uses the same
+// backend endpoint that creates the final report. Without this, the page could
+// only display the saved fallback report and had no way to request a real one later.
+import { getInterview, endInterview } from '../../services/interviewService.js';
 import ScoreCard from '../../components/ScoreCard';
 import getScoreColor from '../../constants/scoreColors.js';
 import {
@@ -18,8 +21,64 @@ function FeedbackPage() {
 
   const [interview, setInterview] = useState(null);
   const [loading, setLoading] = useState(true);
+  // This loading flag is separate from the page-level loading state because
+  // retrying feedback happens after the page is already visible.
+  // Without a dedicated flag, users could double-click retry and send duplicate requests.
+  const [retrying, setRetrying] = useState(false);
 
-  // TODO: Add useEffect to load interview feedback using getInterview(id)
+  useEffect(() => {
+    const loadFeedback = async () => {
+      try {
+        const data = await getInterview(id);
+
+        if (!data.feedback) {
+          toast.error('No feedback available for this interview.');
+          navigate('/');
+          return;
+        }
+
+        setInterview(data);
+      } catch (error) {
+        toast.error('Failed to load feedback');
+        navigate('/');
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    loadFeedback();
+  }, [id, navigate]);
+
+  const handleRetryAIFeedback = async () => {
+    setRetrying(true);
+    try {
+      // Retry flow:
+      // user clicks retry -> frontend calls endInterview again
+      // -> backend tries Gemini one more time
+      // -> state updates with either real feedback or a fresh fallback.
+      // This works because the backend now knows not to permanently cache fallback reports.
+      const data = await endInterview(id);
+      setInterview((prev) => ({
+        ...prev,
+        feedback: data.feedback,
+        overallScore: data.overallScore,
+      }));
+
+      if (data.feedback?.isFallback) {
+        // If Gemini still cannot answer, we keep the page stable and tell the user
+        // the retry worked technically but AI quota is still unavailable.
+        toast.error('AI quota is still unavailable. Please retry later.');
+      } else {
+        // When this branch runs, the old fallback report has been replaced with
+        // a real AI-generated one in both local state and the database.
+        toast.success('Real AI feedback generated successfully.');
+      }
+    } catch (error) {
+      toast.error('Failed to regenerate feedback');
+    } finally {
+      setRetrying(false);
+    }
+  };
 
   if (loading) {
     return (
@@ -67,6 +126,27 @@ function FeedbackPage() {
           </div>
           <h2 className="feedback-overall-title">Overall Score</h2>
         </div>
+
+        {feedback.isFallback && (
+          <div className="feedback-callout feedback-callout-warning">
+            <div className="feedback-callout-header">
+              <BsArrowRepeat className="feedback-callout-icon-warning" />
+              <h2 className="feedback-callout-heading">Fallback Feedback</h2>
+            </div>
+            <p className="feedback-assessment-text">
+              This report was generated in fallback mode because the AI quota was unavailable.
+              Retry once quota is restored to replace it with real AI feedback.
+            </p>
+            <button
+              className="feedback-btn-primary"
+              onClick={handleRetryAIFeedback}
+              disabled={retrying}
+            >
+              <BsArrowRepeat className="feedback-btn-icon" />
+              {retrying ? 'Retrying...' : 'Retry Real AI Feedback'}
+            </button>
+          </div>
+        )}
 
         <div className="feedback-categories-section">
           <h2 className="feedback-section-heading">Category Breakdown</h2>
