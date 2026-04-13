@@ -20,8 +20,12 @@ const startInterview = async (role, resumeText, totalQuestions) => {
   return response.data.data;
 };
 
-const submitTextAnswer = async (interviewId, answer) => {
-  const response = await API.post(`/interview/${interviewId}/answer`, { answer });
+const submitTextAnswer = async (interviewId, answer, requestId, expectedCurrentQuestion) => {
+  const response = await API.post(`/interview/${interviewId}/answer`, {
+    answer,
+    requestId,
+    expectedCurrentQuestion,
+  });
   return response.data.data;
 };
 
@@ -35,8 +39,13 @@ const transcribeAudio = async (audioBlob) => {
   return response.data.data;
 };
 
-const submitCode = async (interviewId, code, language) => {
-  const response = await API.post(`/interview/${interviewId}/code`, { code, language });
+const submitCode = async (interviewId, code, language, requestId, expectedCurrentQuestion) => {
+  const response = await API.post(`/interview/${interviewId}/code`, {
+    code,
+    language,
+    requestId,
+    expectedCurrentQuestion,
+  });
   return response.data.data;
 };
 

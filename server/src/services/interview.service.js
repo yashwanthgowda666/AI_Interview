@@ -186,6 +186,100 @@ const buildFallbackFeedback = (interview) => {
 });
 };
 
+const buildInProgressResponse = (interview, currentQuestionOverride = null) => {
+  const currentQuestionNumber = currentQuestionOverride || interview.currentQuestion;
+  const question = interview.questions[currentQuestionNumber - 1] || null;
+  const lastInterviewerMessage = [...interview.messages]
+    .reverse()
+    .find((message) => message.role === 'interviewer');
+
+  return {
+    isComplete: false,
+    response: lastInterviewerMessage?.content || FALLBACK_TRANSITION,
+    currentQuestion: currentQuestionNumber,
+    totalQuestions: interview.totalQuestions,
+    question,
+    audio: interview.lastAudio || null,
+    interviewId: interview._id,
+  };
+};
+
+const buildCompletionResponse = () => ({
+  isComplete: true,
+  message:
+    'Thank you for completing the interview! I really enjoyed our conversation. Let me prepare your detailed feedback report.',
+  audio: null,
+});
+
+const scheduleAudioGeneration = ({ interviewId, userId, requestId, currentQuestion, spokenText }) => {
+  if (!spokenText) return;
+
+  void (async () => {
+    try {
+      const audioBase64 = await generateAudio(spokenText);
+      if (!audioBase64) return;
+
+      await Interview.updateOne(
+        {
+          _id: interviewId,
+          userId,
+          lastProcessedRequestId: requestId,
+          currentQuestion,
+        },
+        {
+          $set: {
+            lastAudio: audioBase64,
+            'lastProcessedResponse.audio': audioBase64,
+          },
+        }
+      );
+
+      console.info(
+        `[interview][audio-ready] requestId=${requestId} interviewId=${interviewId} currentQuestion=${currentQuestion}`
+      );
+    } catch (error) {
+      console.error(
+        `[interview][audio-failed] requestId=${requestId} interviewId=${interviewId} currentQuestion=${currentQuestion} error=${error.message}`
+      );
+    }
+  })();
+};
+
+const getDuplicateOrRecoveryResponse = async ({
+  interviewId,
+  userId,
+  requestId,
+  expectedCurrentQuestion,
+}) => {
+  const latestInterview = await Interview.findOne({ _id: interviewId, userId });
+  if (!latestInterview) {
+    const error = new Error('Interview not found');
+    error.statusCode = 404;
+    throw error;
+  }
+
+  if (
+    requestId &&
+    latestInterview.lastProcessedRequestId === requestId &&
+    latestInterview.lastProcessedResponse
+  ) {
+    console.info(
+      `[interview][duplicate] requestId=${requestId} interviewId=${interviewId} currentQuestion=${latestInterview.currentQuestion}`
+    );
+    return latestInterview.lastProcessedResponse;
+  }
+
+  console.info(
+    `[interview][stale] requestId=${requestId} interviewId=${interviewId} expected=${expectedCurrentQuestion} actual=${latestInterview.currentQuestion}`
+  );
+
+  if (latestInterview.status === 'completed') {
+    return latestInterview.lastProcessedResponse || buildCompletionResponse();
+  }
+
+  return buildInProgressResponse(latestInterview);
+};
+
 export const startInterview = async (userId, role, resumeText, candidateName, totalQuestions = 5) => {
   const questionsPrompt = GENERATE_QUESTIONS_PROMPT(role, resumeText, totalQuestions);
   let aiQuestions = buildFallbackQuestions(role).slice(0, Math.max(totalQuestions - 1, 1));
@@ -254,82 +348,152 @@ export const startInterview = async (userId, role, resumeText, candidateName, to
   };
 };
 
-export const submitAnswer = async (interviewId, userId, answerText) => {
+export const submitAnswer = async (
+  interviewId,
+  userId,
+  answerText,
+  requestId,
+  expectedCurrentQuestion
+) => {
   const interview = await Interview.findOne({ _id: interviewId, userId });
   if (!interview) throw new Error('Interview not found');
   if (interview.status === 'completed') throw new Error('Interview already completed');
 
-  interview.messages.push({
+  if (
+    requestId &&
+    interview.lastProcessedRequestId === requestId &&
+    interview.lastProcessedResponse
+  ) {
+    console.info(
+      `[interview][duplicate-hit] requestId=${requestId} interviewId=${interviewId} currentQuestion=${interview.currentQuestion}`
+    );
+    return interview.lastProcessedResponse;
+  }
+
+  const beforeQuestion = Number(expectedCurrentQuestion) || interview.currentQuestion;
+  const timestamp = new Date();
+  const candidateMessage = {
     role: 'candidate',
     content: answerText,
-    timestamp: new Date(),
-  });
+    timestamp,
+  };
 
-  const nextQuestionIndex = interview.currentQuestion;
+  console.info(
+    `[interview][submit-answer:start] requestId=${requestId} interviewId=${interviewId} before=${beforeQuestion}`
+  );
+
+  const nextQuestionIndex = beforeQuestion;
   if (nextQuestionIndex >= interview.questions.length) {
-    interview.status = 'completed';
-    await interview.save();
+    const completionResponse = buildCompletionResponse();
+    const completedInterview = await Interview.findOneAndUpdate(
+      {
+        _id: interviewId,
+        userId,
+        status: 'in_progress',
+        currentQuestion: beforeQuestion,
+      },
+      {
+        $push: {
+          messages: candidateMessage,
+        },
+        $set: {
+          status: 'completed',
+          lastProcessedRequestId: requestId,
+          lastProcessedResponse: completionResponse,
+        },
+      },
+      { new: true }
+    );
 
-    const farewellText = 'Thank you for completing the interview! I really enjoyed our conversation. Let me prepare your detailed feedback report.';
-    let farewellAudio = null;
-    try {
-      farewellAudio = await generateAudio(farewellText);
-    } catch (audioError) {
-      console.error('Farewell audio failed:', audioError.message);
+    if (!completedInterview) {
+      return getDuplicateOrRecoveryResponse({
+        interviewId,
+        userId,
+        requestId,
+        expectedCurrentQuestion: beforeQuestion,
+      });
     }
 
-    return { isComplete: true, message: farewellText, audio: farewellAudio };
+    console.info(
+      `[interview][submit-answer:complete] requestId=${requestId} interviewId=${interviewId} before=${beforeQuestion} after=${completedInterview.currentQuestion}`
+    );
+
+    return completionResponse;
   }
 
-  const conversationHistory = buildConversationHistory(interview.messages);
   const nextQuestion = interview.questions[nextQuestionIndex];
-
-  const followUpPrompt = FOLLOW_UP_PROMPT(interview.role, conversationHistory, nextQuestion.text);
-  // If the transition text fails, we still advance to the already-generated
-  // next question so the interview flow never gets stuck on the same step.
-  let followUpResponse = FALLBACK_TRANSITION;
-  try {
-    followUpResponse = await askGemini(followUpPrompt);
-  } catch (followUpError) {
-    // Submit answer flow:
-    // user answers -> backend stores candidate message -> backend tries to create
-    // a short transition -> if that fails, we still return the next question.
-    // Removing this catch would send the user back into an error state instead
-    // of progressing through the interview.
-    console.error('Follow-up generation failed, using fallback transition:', followUpError.message);
-  }
-
-  interview.messages.push({
-    role: 'interviewer',
-    content: followUpResponse,
-    timestamp: new Date(),
-  });
-
-  interview.currentQuestion += 1;
-  await interview.save();
-
-  const spokenText = `${followUpResponse} ... ${nextQuestion.text}`;
-  let audioBase64 = null;
-  try {
-    audioBase64 = await generateAudio(spokenText);
-  } catch (audioError) {
-    console.error('Audio generation failed, continuing without audio:', audioError.message);
-  }
-
-  interview.lastAudio = audioBase64 || '';
-  await interview.save();
-
-  return {
+  const responsePayload = {
     isComplete: false,
-    response: followUpResponse,
-    currentQuestion: interview.currentQuestion,
+    response: FALLBACK_TRANSITION,
+    currentQuestion: beforeQuestion + 1,
     totalQuestions: interview.totalQuestions,
     question: nextQuestion,
-    audio: audioBase64,
+    audio: null,
+    interviewId: interview._id,
   };
+
+  const updatedInterview = await Interview.findOneAndUpdate(
+    {
+      _id: interviewId,
+      userId,
+      status: 'in_progress',
+      currentQuestion: beforeQuestion,
+    },
+    {
+      $push: {
+        messages: {
+          $each: [
+            candidateMessage,
+            {
+              role: 'interviewer',
+              content: FALLBACK_TRANSITION,
+              timestamp: new Date(),
+            },
+          ],
+        },
+      },
+      $set: {
+        currentQuestion: beforeQuestion + 1,
+        lastProcessedRequestId: requestId,
+        lastProcessedResponse: responsePayload,
+        lastAudio: '',
+      },
+    },
+    { new: true }
+  );
+
+  if (!updatedInterview) {
+    return getDuplicateOrRecoveryResponse({
+      interviewId,
+      userId,
+      requestId,
+      expectedCurrentQuestion: beforeQuestion,
+    });
+  }
+
+  console.info(
+    `[interview][submit-answer:advanced] requestId=${requestId} interviewId=${interviewId} before=${beforeQuestion} after=${updatedInterview.currentQuestion}`
+  );
+
+  scheduleAudioGeneration({
+    interviewId,
+    userId,
+    requestId,
+    currentQuestion: responsePayload.currentQuestion,
+    spokenText: `${FALLBACK_TRANSITION} ... ${nextQuestion.text}`,
+  });
+
+  return responsePayload;
 };
 
-export const submitCode = async (interviewId, userId, code, language) => {
+export const submitCode = async (
+  interviewId,
+  userId,
+  code,
+  language,
+  requestId,
+  expectedCurrentQuestion
+) => {
   const interview = await Interview.findOne({ _id: interviewId, userId });
   if (!interview) {
     const error = new Error('Interview not found');
@@ -342,95 +506,156 @@ export const submitCode = async (interviewId, userId, code, language) => {
     throw error;
   }
 
-  const questionIndex = interview.currentQuestion - 1;
-  const question = interview.questions[questionIndex];
-  const codeType = question.codeType || 'write';
-
-  const evalPrompt = EVALUATE_CODE_PROMPT(question.text, code, language, codeType);
-  let evaluation = buildFallbackCodeEvaluation();
-  try {
-    const evalResponse = await askGemini(evalPrompt);
-    evaluation = parseGeminiJSON(evalResponse);
-  } catch (evaluationError) {
-    // Code questions still need a result object so the UI can render score and
-    // feedback. This keeps the page stable even when AI grading is unavailable.
-    console.error('Code evaluation failed, using fallback evaluation:', evaluationError.message);
+  if (
+    requestId &&
+    interview.lastProcessedRequestId === requestId &&
+    interview.lastProcessedResponse
+  ) {
+    console.info(
+      `[interview][duplicate-hit-code] requestId=${requestId} interviewId=${interviewId} currentQuestion=${interview.currentQuestion}`
+    );
+    return interview.lastProcessedResponse;
   }
 
-  interview.codeSubmissions.push({
+  const beforeQuestion = Number(expectedCurrentQuestion) || interview.currentQuestion;
+  const questionIndex = beforeQuestion - 1;
+  const question = interview.questions[questionIndex];
+  if (!question) {
+    const error = new Error('Question not found for this submission');
+    error.statusCode = 400;
+    throw error;
+  }
+  const codeType = question.codeType || 'write';
+
+  console.info(
+    `[interview][submit-code:start] requestId=${requestId} interviewId=${interviewId} before=${beforeQuestion}`
+  );
+
+  const evaluation = buildFallbackCodeEvaluation();
+  const codeSubmission = {
     questionIndex,
     codeType,
     code,
     language,
     evaluation,
     timestamp: new Date(),
-  });
-
-  interview.messages.push({
+  };
+  const candidateMessage = {
     role: 'candidate',
     content: `[Code ${codeType} in ${language}] Score: ${evaluation.score}/100\n${code}`,
     timestamp: new Date(),
-  });
+  };
 
-  const nextQuestionIndex = interview.currentQuestion;
+  const nextQuestionIndex = beforeQuestion;
   if (nextQuestionIndex >= interview.questions.length) {
-    interview.status = 'completed';
-    await interview.save();
+    const completionResponse = {
+      ...buildCompletionResponse(),
+      evaluation,
+    };
 
-    const farewellText = 'Thank you for completing the interview! I really enjoyed our conversation. Let me prepare your detailed feedback report.';
-    let farewellAudio = null;
-    try {
-      farewellAudio = await generateAudio(farewellText);
-    } catch (audioError) {
-      console.error('Farewell audio failed:', audioError.message);
+    const completedInterview = await Interview.findOneAndUpdate(
+      {
+        _id: interviewId,
+        userId,
+        status: 'in_progress',
+        currentQuestion: beforeQuestion,
+      },
+      {
+        $push: {
+          codeSubmissions: codeSubmission,
+          messages: candidateMessage,
+        },
+        $set: {
+          status: 'completed',
+          lastProcessedRequestId: requestId,
+          lastProcessedResponse: completionResponse,
+        },
+      },
+      { new: true }
+    );
+
+    if (!completedInterview) {
+      return getDuplicateOrRecoveryResponse({
+        interviewId,
+        userId,
+        requestId,
+        expectedCurrentQuestion: beforeQuestion,
+      });
     }
 
-    return { evaluation, isComplete: true, audio: farewellAudio };
+    console.info(
+      `[interview][submit-code:complete] requestId=${requestId} interviewId=${interviewId} before=${beforeQuestion} after=${completedInterview.currentQuestion}`
+    );
+
+    return completionResponse;
   }
 
-  const conversationHistory = buildConversationHistory(interview.messages);
   const nextQuestion = interview.questions[nextQuestionIndex];
 
-  const followUpPrompt = FOLLOW_UP_PROMPT(interview.role, conversationHistory, nextQuestion.text);
-  // Code interviews need the same fallback or a failed transition leaves the
-  // user on the same question even though the next question already exists.
-  let followUpResponse = FALLBACK_TRANSITION;
-  try {
-    followUpResponse = await askGemini(followUpPrompt);
-  } catch (followUpError) {
-    // Code-submit uses the same protection as text-submit for the same reason:
-    // transition text failure should not stop the interview from moving ahead.
-    console.error('Follow-up generation failed, using fallback transition:', followUpError.message);
-  }
-
-  interview.messages.push({
-    role: 'interviewer',
-    content: followUpResponse,
-    timestamp: new Date(),
-  });
-
-  interview.currentQuestion += 1;
-
-  const spokenText = `${followUpResponse} ... ${nextQuestion.text}`;
-  let audioBase64 = null;
-  try {
-    audioBase64 = await generateAudio(spokenText);
-  } catch (audioError) {
-    console.error('Audio generation failed:', audioError.message);
-  }
-
-  interview.lastAudio = audioBase64 || '';
-  await interview.save();
-
-  return {
+  const responsePayload = {
     evaluation,
     isComplete: false,
-    response: followUpResponse,
-    currentQuestion: interview.currentQuestion,
+    response: FALLBACK_TRANSITION,
+    currentQuestion: beforeQuestion + 1,
     totalQuestions: interview.totalQuestions,
     question: nextQuestion,
-    audio: audioBase64,
+    audio: null,
+    interviewId: interview._id,
   };
+
+  const updatedInterview = await Interview.findOneAndUpdate(
+    {
+      _id: interviewId,
+      userId,
+      status: 'in_progress',
+      currentQuestion: beforeQuestion,
+    },
+    {
+      $push: {
+        codeSubmissions: codeSubmission,
+        messages: {
+          $each: [
+            candidateMessage,
+            {
+              role: 'interviewer',
+              content: FALLBACK_TRANSITION,
+              timestamp: new Date(),
+            },
+          ],
+        },
+      },
+      $set: {
+        currentQuestion: beforeQuestion + 1,
+        lastProcessedRequestId: requestId,
+        lastProcessedResponse: responsePayload,
+        lastAudio: '',
+      },
+    },
+    { new: true }
+  );
+
+  if (!updatedInterview) {
+    return getDuplicateOrRecoveryResponse({
+      interviewId,
+      userId,
+      requestId,
+      expectedCurrentQuestion: beforeQuestion,
+    });
+  }
+
+  console.info(
+    `[interview][submit-code:advanced] requestId=${requestId} interviewId=${interviewId} before=${beforeQuestion} after=${updatedInterview.currentQuestion}`
+  );
+
+  scheduleAudioGeneration({
+    interviewId,
+    userId,
+    requestId,
+    currentQuestion: responsePayload.currentQuestion,
+    spokenText: `${FALLBACK_TRANSITION} ... ${nextQuestion.text}`,
+  });
+
+  return responsePayload;
 };
 
 export const endInterview = async (interviewId, userId) => {

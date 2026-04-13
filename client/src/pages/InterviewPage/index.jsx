@@ -150,11 +150,22 @@ const processAnswerResult = (result) => {
   }
 };
 
+const createSubmissionMeta = () => ({
+  requestId: crypto.randomUUID(),
+  expectedCurrentQuestion: currentQuestionNum,
+});
+
 const submitAndProcess = async (answerText) => {
   setSubmitting(true);
   setInterviewerState(STATE_THINKING);
   try {
-    const result = await submitTextAnswer(id, answerText);
+    const { requestId, expectedCurrentQuestion } = createSubmissionMeta();
+    const result = await submitTextAnswer(
+      id,
+      answerText,
+      requestId,
+      expectedCurrentQuestion
+    );
     processAnswerResult(result);
   } catch (error) {
     toast.error(error.response?.data?.message || 'Failed to submit answer');
@@ -174,7 +185,13 @@ const handleRecordingComplete = async (audioBlob) => {
         ? data.text
         : 'The candidate provided a verbal response.';
 
-    const result = await submitTextAnswer(id, answerText);
+    const { requestId, expectedCurrentQuestion } = createSubmissionMeta();
+    const result = await submitTextAnswer(
+      id,
+      answerText,
+      requestId,
+      expectedCurrentQuestion
+    );
     processAnswerResult(result);
   } catch (error) {
     toast.error(error.response?.data?.message || 'Failed to submit answer');
@@ -194,7 +211,14 @@ const handleSubmitCode = async () => {
   setSubmitting(true);
   setInterviewerState(STATE_THINKING);
   try {
-    const result = await submitCode(id, code, codeLanguage);
+    const { requestId, expectedCurrentQuestion } = createSubmissionMeta();
+    const result = await submitCode(
+      id,
+      code,
+      codeLanguage,
+      requestId,
+      expectedCurrentQuestion
+    );
     setCodeEvaluation(result.evaluation);
     toast.success(`Code evaluated: ${result.evaluation.score}/100`);
 

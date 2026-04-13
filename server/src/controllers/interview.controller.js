@@ -1,3 +1,4 @@
+import crypto from 'crypto';
 import * as interviewService from '../services/interview.service.js';
 import { transcribeAudio } from '../services/assemblyai.service.js';
 import { streamAudio } from '../services/murf.service.js';
@@ -29,7 +30,7 @@ export const startInterview = async (req, res, next) => {
 
 export const submitTextAnswer = async (req, res, next) => {
   try {
-    const { answer } = req.body;
+    const { answer, requestId, expectedCurrentQuestion } = req.body;
 
     if (!answer || answer.trim() === '') {
       return res.status(400).json({ success: false, message: 'Please provide an answer.' });
@@ -38,7 +39,9 @@ export const submitTextAnswer = async (req, res, next) => {
     const result = await interviewService.submitAnswer(
       req.params.id,
       req.user._id,
-      answer
+      answer,
+      requestId || crypto.randomUUID(),
+      Number(expectedCurrentQuestion)
     );
 
     return res.json({ success: true, data: result });
@@ -49,6 +52,8 @@ export const submitTextAnswer = async (req, res, next) => {
 
 export const submitVoiceAnswer = async (req, res, next) => {
   try {
+    const { requestId, expectedCurrentQuestion } = req.body;
+
     if (!req.file) {
       return res.status(400).json({ success: false, message: 'No audio file received.' });
     }
@@ -61,7 +66,9 @@ export const submitVoiceAnswer = async (req, res, next) => {
     const result = await interviewService.submitAnswer(
       req.params.id,
       req.user._id,
-      transcribedText
+      transcribedText,
+      requestId || crypto.randomUUID(),
+      Number(expectedCurrentQuestion)
     );
 
     return res.json({
@@ -78,7 +85,7 @@ export const submitVoiceAnswer = async (req, res, next) => {
 
 export const submitCode = async (req, res, next) => {
   try {
-    const { code, language } = req.body;
+    const { code, language, requestId, expectedCurrentQuestion } = req.body;
 
     if (!code || code.trim() === '') {
       return res.status(400).json({ success: false, message: 'Please write some code before submitting.' });
@@ -88,7 +95,9 @@ export const submitCode = async (req, res, next) => {
       req.params.id,
       req.user._id,
       code,
-      language || 'javascript'
+      language || 'javascript',
+      requestId || crypto.randomUUID(),
+      Number(expectedCurrentQuestion)
     );
 
     return res.json({ success: true, data: evaluation });

@@ -53,6 +53,14 @@ const interviewSchema = new mongoose.Schema(
       type: Number,
       default: null,
     },
+    lastProcessedRequestId: {
+      type: String,
+      default: null,
+    },
+    lastProcessedResponse: {
+      type: mongoose.Schema.Types.Mixed,
+      default: null,
+    },
   },
   {
     timestamps: true,
