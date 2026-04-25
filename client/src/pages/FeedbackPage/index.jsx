@@ -61,7 +61,7 @@ function FeedbackPage() {
       if (data.feedback?.isFallback) {
         // If Gemini still cannot answer, we keep the page stable and tell the user
         // the retry worked technically but AI quota is still unavailable.
-        toast.error('AI quota is still unavailable. Please retry later.');
+        toast.error('AI quota is still unavailable. Please retry again later.');
       } else {
         // When this branch runs, the old fallback report has been replaced with
         // a real AI-generated one in both local state and the database.
