@@ -1,10 +1,3 @@
-// ============================================
-// auth.controller.js - Auth Controller
-// ============================================
-// Handles HTTP requests for authentication.
-// Flow: Route → Controller → Service → Database
-// Reference: req.body, res.json(), res.status() - reference-backend.md
-// ============================================
 
 import * as authService from '../services/auth.service.js';
 

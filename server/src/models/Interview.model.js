@@ -8,6 +8,10 @@ const interviewSchema = new mongoose.Schema(
       required: true,
       index: true,
     },
+    difficulty: {
+      type: String,
+      default: 'medium',
+    },
     role: {
       type: String,
       required: true,
@@ -41,7 +45,15 @@ const interviewSchema = new mongoose.Schema(
       type: Array,
       default: [],
     },
+    answerEvaluations: {
+      type: Array,
+      default: [],
+    },
     lastAudio: {
+      type: String,
+      default: '',
+    },
+    lastSpokenText: {
       type: String,
       default: '',
     },

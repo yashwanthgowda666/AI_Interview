@@ -3,13 +3,13 @@
    ============================== */
 
 .history-page {
-  min-height: 100vh;
+  min-height: calc(100vh - 60px);
   background-color: #f8fafc;
-  padding: 40px 20px;
+  padding: 24px 16px 40px;
 }
 
 .history-container {
-  max-width: 1100px;
+  width: min(100%, 1100px);
   margin: 0 auto;
   display: flex;
   flex-direction: column;
@@ -34,7 +34,7 @@
 
 .history-heading {
   font-family: "Bree Serif", serif;
-  font-size: 28px;
+  font-size: clamp(1.75rem, 4vw, 2rem);
   color: #0f172a;
   margin: 0;
 }
@@ -60,6 +60,7 @@
   background: none;
   border: none;
   cursor: pointer;
+  min-height: 40px;
   padding: 6px 12px;
 }
 
@@ -117,7 +118,8 @@
   font-family: "Roboto", sans-serif;
   font-size: 15px;
   font-weight: 600;
-  padding: 12px 28px;
+  min-height: 48px;
+  padding: 12px 24px;
   background-color: #2563eb;
   color: #ffffff;
   border: none;
@@ -129,8 +131,8 @@
 /* Grid */
 .history-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
-  gap: 20px;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 16px;
 }
 
 /* Pagination */
@@ -138,6 +140,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
+  flex-wrap: wrap;
   gap: 16px;
   padding-top: 12px;
 }
@@ -146,6 +149,7 @@
   font-family: "Roboto", sans-serif;
   font-size: 14px;
   font-weight: 600;
+  min-height: 42px;
   padding: 8px 20px;
   background-color: #ffffff;
   color: #2563eb;
@@ -166,13 +170,15 @@
 }
 
 /* Responsive */
+@media (min-width: 1024px) {
+  .history-page {
+    padding: 40px 20px;
+  }
+}
+
 @media (max-width: 768px) {
   .history-page {
     padding: 24px 16px;
-  }
-
-  .history-heading {
-    font-size: 24px;
   }
 
   .history-grid {

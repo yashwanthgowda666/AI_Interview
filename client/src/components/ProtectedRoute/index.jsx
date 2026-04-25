@@ -1,10 +1,3 @@
-// ============================================
-// ProtectedRoute - Auth Guard Component
-// ============================================
-// Redirects to /login if user is not authenticated.
-// Reference: useContext, Navigate - reference-react.md
-// ============================================
-
 import { useContext } from 'react';
 import { Navigate } from 'react-router-dom';
 import { AuthContext } from '../../context/AuthContext.jsx';

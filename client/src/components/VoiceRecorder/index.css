@@ -3,16 +3,21 @@
   flex-direction: column;
   align-items: center;
   gap: 16px;
+  width: 100%;
 }
 
 .vr-record-btn {
   display: flex;
   align-items: center;
+  justify-content: center;
   gap: 8px;
   background-color: #2563eb;
   color: #ffffff;
   border: none;
   border-radius: 8px;
+  min-height: 48px;
+  width: 100%;
+  max-width: 320px;
   padding: 12px 24px;
   font-family: 'Roboto', sans-serif;
   font-size: 16px;
@@ -65,6 +70,7 @@
   color: #ffffff;
   border: none;
   border-radius: 8px;
+  min-height: 44px;
   padding: 10px 24px;
   font-family: 'Roboto', sans-serif;
   font-size: 14px;
@@ -101,7 +107,10 @@
 .vr-preview-actions {
   display: flex;
   align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
   gap: 12px;
+  width: 100%;
 }
 
 .vr-rerecord-btn {
@@ -109,6 +118,7 @@
   color: #2563eb;
   border: 1px solid #2563eb;
   border-radius: 8px;
+  min-height: 44px;
   padding: 10px 20px;
   font-family: 'Roboto', sans-serif;
   font-size: 14px;
@@ -123,11 +133,13 @@
 .vr-submit-btn {
   display: flex;
   align-items: center;
+  justify-content: center;
   gap: 8px;
   background-color: #2563eb;
   color: #ffffff;
   border: none;
   border-radius: 8px;
+  min-height: 44px;
   padding: 10px 20px;
   font-family: 'Roboto', sans-serif;
   font-size: 14px;
@@ -137,4 +149,11 @@
 .vr-submit-btn-disabled {
   opacity: 0.5;
   cursor: not-allowed;
+}
+
+@media (max-width: 480px) {
+  .vr-rerecord-btn,
+  .vr-submit-btn {
+    width: 100%;
+  }
 }

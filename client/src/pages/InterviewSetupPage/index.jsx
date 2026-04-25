@@ -129,11 +129,12 @@ const handleStartInterview = async () => {
     const data = await startInterview(
       selectedRole,
       resumeText,
-      totalQuestions
+      totalQuestions,
+      selectedDifficulty
     );
     toast.success('Interview started!');
     navigate(`/interview/${data.interviewId}`, {
-      state: { audio: data.audio },
+      state: { audio: data.audio, spokenText: data.spokenText },
     });
   } catch (error) {
     const message =

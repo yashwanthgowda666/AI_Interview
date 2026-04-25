@@ -1,11 +1,3 @@
-// ============================================
-// upload.middleware.js - Multer File Upload Config
-// ============================================
-// Configures multer to handle file uploads.
-// Uses memory storage (stores file in buffer).
-// Includes file size limits and type filtering.
-// Reference: Middleware pattern - reference-backend.md
-// ============================================
 
 import multer from 'multer';
 

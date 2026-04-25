@@ -1,10 +1,3 @@
-// ============================================
-// AuthContext.jsx - Authentication State
-// ============================================
-// Manages user login state across the app.
-// Reference: createContext, useState, useEffect - reference-react.md
-// ============================================
-
 import { createContext, useState, useEffect } from 'react';
 import { getMe } from '../services/authService.js';
 
@@ -12,13 +5,11 @@ const AuthContext = createContext(null);
 
 function AuthProvider({ children }) {
   // State: current user data and loading status
-  // Reference: useState hook - reference-react.md
-  const [user, setUser] = useState(null);
+    const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(true);
 
   // On mount: check if user is already logged in via stored token
-  // Reference: useEffect hook - reference-react.md
-  useEffect(() => {
+    useEffect(() => {
     const checkAuth = async () => {
       const token = localStorage.getItem('token');
       if (!token) {

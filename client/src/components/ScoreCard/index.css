@@ -3,12 +3,14 @@
   border: 1px solid #e2e8f0;
   border-radius: 12px;
   padding: 16px;
+  min-width: 0;
 }
 
 .score-card-header {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: space-between;
+  gap: 12px;
   margin-bottom: 10px;
 }
 
@@ -22,8 +24,9 @@
 
 .score-card-value {
   font-family: 'Bree Serif', serif;
-  font-size: 36px;
+  font-size: clamp(1.875rem, 6vw, 2.25rem);
   line-height: 1;
+  text-align: right;
 }
 
 .score-bar-track {
@@ -46,4 +49,14 @@
   color: #64748b;
   margin: 0;
   line-height: 1.5;
+}
+
+@media (max-width: 480px) {
+  .score-card-header {
+    flex-direction: column;
+  }
+
+  .score-card-value {
+    text-align: left;
+  }
 }

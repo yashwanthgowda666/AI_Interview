@@ -1,11 +1,3 @@
-// ============================================
-// roles.js - Available Interview Roles
-// ============================================
-// Icon field stores the react-icons component name
-// which is mapped to actual components in the page.
-// Reference: React Icons - reference-react.md
-// ============================================
-
 const INTERVIEW_ROLES = [
   {
     id: 'frontend-developer',

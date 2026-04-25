@@ -1,7 +1,7 @@
 .setup-page {
   background-color: #f8fafc;
-  min-height: 100vh;
-  padding: 32px 40px;
+  min-height: calc(100vh - 60px);
+  padding: 20px 16px 32px;
   display: flex;
   justify-content: center;
 }
@@ -13,12 +13,13 @@
 
 .setup-step-indicator {
   display: flex;
+  flex-wrap: wrap;
   gap: 12px;
-  margin-bottom: 32px;
+  margin-bottom: 24px;
 }
 
 .setup-step-badge {
-  padding: 8px 20px;
+  padding: 10px 16px;
   border-radius: 20px;
   font-family: 'Roboto', sans-serif;
   font-size: 14px;
@@ -35,19 +36,19 @@
 }
 
 .setup-section {
-  margin-bottom: 32px;
+  margin-bottom: 24px;
 }
 
 .setup-section-heading {
   font-family: 'Bree Serif', serif;
-  font-size: 20px;
+  font-size: clamp(1.25rem, 3vw, 1.5rem);
   color: #0f172a;
   margin: 0 0 20px 0;
 }
 
 .setup-roles-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
   gap: 16px;
 }
 
@@ -55,7 +56,8 @@
   background-color: #ffffff;
   border: 1px solid #e2e8f0;
   border-radius: 12px;
-  padding: 20px;
+  min-height: 100%;
+  padding: 20px 16px;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -91,7 +93,8 @@
 }
 
 .setup-difficulty-row {
-  display: flex;
+  display: grid;
+  grid-template-columns: repeat(1, minmax(0, 1fr));
   gap: 16px;
 }
 
@@ -151,7 +154,7 @@
 .setup-upload-zone {
   border: 2px dashed #cbd5e1;
   border-radius: 12px;
-  padding: 48px;
+  padding: 32px 20px;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -178,10 +181,12 @@
   background-color: #ffffff;
   border: 1px solid #e2e8f0;
   border-radius: 12px;
-  padding: 20px 24px;
+  padding: 20px 16px;
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
   width: 100%;
   max-width: 480px;
 }
@@ -190,6 +195,7 @@
   display: flex;
   align-items: center;
   gap: 12px;
+  min-width: 0;
 }
 
 .setup-resume-file-icon {
@@ -203,6 +209,7 @@
   color: #0f172a;
   font-weight: 600;
   margin: 0;
+  word-break: break-word;
 }
 
 .setup-change-resume-btn {
@@ -219,13 +226,16 @@
 
 .setup-nav-buttons {
   display: flex;
+  flex-wrap: wrap;
   gap: 12px;
-  justify-content: flex-end;
+  justify-content: stretch;
   margin-top: 24px;
 }
 
 .setup-back-btn {
-  padding: 12px 28px;
+  flex: 1 1 180px;
+  min-height: 48px;
+  padding: 12px 20px;
   background-color: #ffffff;
   border: 1px solid #cbd5e1;
   border-radius: 8px;
@@ -237,7 +247,9 @@
 }
 
 .setup-next-btn {
-  padding: 12px 28px;
+  flex: 1 1 180px;
+  min-height: 48px;
+  padding: 12px 20px;
   background-color: #2563eb;
   color: #ffffff;
   border: none;
@@ -250,6 +262,7 @@
 
 .setup-start-btn {
   width: 100%;
+  min-height: 48px;
   padding: 14px 24px;
   background-color: #2563eb;
   color: #ffffff;
@@ -284,7 +297,7 @@
 
 .setup-preparing-heading {
   font-family: 'Bree Serif', serif;
-  font-size: 24px;
+  font-size: clamp(1.5rem, 4vw, 2rem);
   color: #0f172a;
   margin: 0;
 }
@@ -333,16 +346,33 @@
   margin: 8px 0 0 0;
 }
 
-@media (max-width: 768px) {
+@media (min-width: 768px) {
   .setup-page {
-    padding: 24px 16px;
+    padding: 28px 24px 40px;
   }
 
   .setup-difficulty-row {
-    flex-direction: column;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 
-  .setup-step-indicator {
-    flex-wrap: wrap;
+  .setup-nav-buttons {
+    justify-content: flex-end;
+  }
+
+  .setup-back-btn,
+  .setup-next-btn {
+    flex: 0 0 auto;
+  }
+}
+
+@media (min-width: 1024px) {
+  .setup-page {
+    padding: 32px 40px 48px;
+  }
+}
+
+@media (max-width: 768px) {
+  .setup-page {
+    padding: 24px 16px;
   }
 }

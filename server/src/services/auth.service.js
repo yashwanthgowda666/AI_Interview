@@ -1,11 +1,3 @@
-// ============================================
-// auth.service.js - Authentication Service
-// ============================================
-// Contains the business logic for:
-//   - Email/password registration and login
-//   - Getting user profile
-// Reference: bcrypt.hash(), bcrypt.compare() - reference-backend.md
-// ============================================
 
 import bcrypt from 'bcryptjs';
 import User from '../models/User.model.js';

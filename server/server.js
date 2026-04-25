@@ -1,11 +1,3 @@
-// ============================================
-// server.js - Entry Point
-// ============================================
-// This is where the app starts. It:
-//   1. Loads environment variables
-//   2. Connects to MongoDB
-//   3. Starts the Express server
-// ============================================
 
 // Load environment variables FIRST (before anything else uses them)
 import "dotenv/config";

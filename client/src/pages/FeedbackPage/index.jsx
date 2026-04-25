@@ -1,8 +1,5 @@
 import { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-// We import endInterview here because feedback regeneration uses the same
-// backend endpoint that creates the final report. Without this, the page could
-// only display the saved fallback report and had no way to request a real one later.
 import { getInterview, endInterview } from '../../services/interviewService.js';
 import ScoreCard from '../../components/ScoreCard';
 import getScoreColor from '../../constants/scoreColors.js';
@@ -21,9 +18,6 @@ function FeedbackPage() {
 
   const [interview, setInterview] = useState(null);
   const [loading, setLoading] = useState(true);
-  // This loading flag is separate from the page-level loading state because
-  // retrying feedback happens after the page is already visible.
-  // Without a dedicated flag, users could double-click retry and send duplicate requests.
   const [retrying, setRetrying] = useState(false);
 
   useEffect(() => {
@@ -92,7 +86,13 @@ function FeedbackPage() {
   if (!interview || !interview.feedback) return null;
 
   const { feedback, role, overallScore } = interview;
-  const { categoryScores, strengths, areasOfImprovement, finalAssessment } =
+  const {
+    categoryScores,
+    strengths,
+    areasOfImprovement,
+    finalAssessment,
+    questionEvaluations,
+  } =
     feedback;
 
   return (
@@ -154,24 +154,24 @@ function FeedbackPage() {
             {categoryScores && (
               <>
                 <ScoreCard
-                  label="Communication Skills"
-                  score={categoryScores.communicationSkills?.score || 0}
-                  comment={categoryScores.communicationSkills?.comment}
+                  label="Content Accuracy"
+                  score={categoryScores.contentAccuracy?.score || 0}
+                  comment={categoryScores.contentAccuracy?.comment}
                 />
                 <ScoreCard
-                  label="Technical Knowledge"
-                  score={categoryScores.technicalKnowledge?.score || 0}
-                  comment={categoryScores.technicalKnowledge?.comment}
+                  label="Clarity"
+                  score={categoryScores.clarity?.score || 0}
+                  comment={categoryScores.clarity?.comment}
                 />
                 <ScoreCard
-                  label="Problem Solving"
-                  score={categoryScores.problemSolving?.score || 0}
-                  comment={categoryScores.problemSolving?.comment}
+                  label="Depth"
+                  score={categoryScores.depth?.score || 0}
+                  comment={categoryScores.depth?.comment}
                 />
                 <ScoreCard
-                  label="Code Quality"
-                  score={categoryScores.codeQuality?.score || 0}
-                  comment={categoryScores.codeQuality?.comment}
+                  label="Communication"
+                  score={categoryScores.communication?.score || 0}
+                  comment={categoryScores.communication?.comment}
                 />
                 <ScoreCard
                   label="Confidence"
@@ -182,6 +182,27 @@ function FeedbackPage() {
             )}
           </div>
         </div>
+
+        {questionEvaluations && questionEvaluations.length > 0 && (
+          <div className="feedback-callout feedback-callout-blue">
+            <div className="feedback-callout-header">
+              <BsJournalText className="feedback-callout-icon-blue" />
+              <h2 className="feedback-callout-heading">Question Breakdown</h2>
+            </div>
+            <ul className="feedback-callout-list">
+              {questionEvaluations.map((item) => (
+                <li
+                  key={`${item.questionNumber}-${item.questionText}`}
+                  className="feedback-callout-list-item"
+                >
+                  <strong>Q{item.questionNumber}:</strong> {item.summary}{' '}
+                  {item.improvement}
+                  {' '}Score: {item.weightedScore}/100
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
 
         {strengths && strengths.length > 0 && (
           <div className="feedback-callout feedback-callout-success">

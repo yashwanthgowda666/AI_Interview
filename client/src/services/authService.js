@@ -1,9 +1,3 @@
-// ============================================
-// authService.js - Authentication API Calls
-// ============================================
-// Reference: Axios POST/GET requests - reference-javascript.md
-// ============================================
-
 import API from './api.js';
 
 const register = async (name, email, password) => {

@@ -98,7 +98,7 @@ const avgScore =
         <div className="home-stat-card shadow-sm">
           <BsTrophyFill className="home-stat-icon" />
           <span className="home-stat-number">{avgScore}</span>
-          <span className="home-stat-label">Avg Score</span>
+          <span className="home-stat-label">Avg Score /100</span>
         </div>
       </div>
 

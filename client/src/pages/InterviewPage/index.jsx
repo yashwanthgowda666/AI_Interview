@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import {
   getInterview,
@@ -8,7 +8,6 @@ import {
   endInterview,
 } from '../../services/interviewService.js';
 import VoiceRecorder from '../../components/VoiceRecorder';
-import AudioPlayer from '../../components/AudioPlayer';
 import CodeEditor from '../../components/CodeEditor';
 import { FaUserTie } from 'react-icons/fa';
 import {
@@ -20,6 +19,7 @@ import {
   BsXCircleFill,
 } from 'react-icons/bs';
 import toast from 'react-hot-toast';
+import ttsController from '../../services/ttsController.js';
 import './index.css';
 
 const STATE_SPEAKING = 'speaking';
@@ -44,9 +44,7 @@ function InterviewPage() {
   const [code, setCode] = useState('');
   const [codeLanguage, setCodeLanguage] = useState('javascript');
   const [codeEvaluation, setCodeEvaluation] = useState(null);
-
-  const [currentAudio, setCurrentAudio] = useState(null);
-  const [audioKey, setAudioKey] = useState(0);
+  const [currentSpeechSegments, setCurrentSpeechSegments] = useState([]);
 
   const [currentQuestionNum, setCurrentQuestionNum] = useState(1);
   const [totalQuestions, setTotalQuestions] = useState(5);
@@ -54,211 +52,245 @@ function InterviewPage() {
   const [interviewerText, setInterviewerText] = useState('');
   const [farewellMessage, setFarewellMessage] = useState('');
 
- useEffect(() => {
-  const loadInterview = async () => {
-    try {
-      const data = await getInterview(id);
-      setCurrentQuestionNum(data.currentQuestion);
-      setTotalQuestions(data.totalQuestions);
+  const speechTurnRef = useRef(0);
 
-      if (data.questions && data.questions.length > 0) {
-        const qIndex = data.currentQuestion - 1;
-        setCurrentQuestion(data.questions[qIndex] || data.questions[0]);
-      }
-
-      const interviewerMsgs = data.messages.filter(
-        (m) => m.role === 'interviewer'
-      );
-      if (data.currentQuestion === 1 && interviewerMsgs.length >= 1) {
-        setInterviewerText(interviewerMsgs[0].content);
-      } else if (interviewerMsgs.length > 0) {
-        setInterviewerText(interviewerMsgs[interviewerMsgs.length - 1].content);
-      }
-
-      if (data.currentQuestion === 1) {
-        const audio = location.state?.audio || data.lastAudio;
-        if (audio) {
-          setCurrentAudio(audio);
-          setInterviewerState(STATE_SPEAKING);
-        } else {
-          // Before this, the page showed "Speaking..." for a few seconds even
-          // when the backend had no audio at all, which felt broken to users.
-          // We now move straight to LISTENING so the text question is usable immediately.
-          // If this is removed, the UI will again pretend the interviewer is talking in silence.
-          setInterviewerState(STATE_LISTENING);
-        }
-      } else {
-        setInterviewerState(STATE_LISTENING);
-      }
-    } catch (error) {
-      toast.error('Failed to load interview');
-      navigate('/');
-    } finally {
-      setLoading(false);
-    }
-  };
-  loadInterview();
-}, [id, navigate, location.state]);
-
-const handleAudioEnded = () => {
-  if (interviewerState === STATE_FAREWELL) return;
-  setTimeout(() => setInterviewerState(STATE_LISTENING), 3000);
-};
-
-const resetAnswerFields = () => {
-  setTextAnswer('');
-  setCode('');
-  setCodeEvaluation(null);
-  setShowTextFallback(false);
-};
-
-const processAnswerResult = (result) => {
-  if (result.isComplete) {
-    const farewellText =
-      'Thank you for completing the interview! I really enjoyed our conversation. Let me prepare your detailed feedback report...';
-    setFarewellMessage(farewellText);
-    setInterviewerState(STATE_FAREWELL);
-
-    if (result.audio) {
-      setTimeout(() => {
-        setCurrentAudio(result.audio);
-        setAudioKey((prev) => prev + 1);
-      }, 100);
-      setTimeout(() => handleEndInterview(), 10000);
-    } else {
-      setTimeout(() => handleEndInterview(), 4000);
-    }
-    return;
-  }
-
-  setInterviewerText(result.response);
-  setCurrentQuestionNum(result.currentQuestion);
-  setCurrentQuestion(result.question);
-  setCurrentAudio(result.audio);
-  setAudioKey((prev) => prev + 1);
-  resetAnswerFields();
-
-  if (result.audio) {
-    setInterviewerState(STATE_SPEAKING);
-  } else {
-    // The answer-submit flow is:
-    // user submits -> backend returns next question + maybe audio
-    // -> if audio exists, play it
-    // -> if audio failed, skip straight to listening with visible text.
-    // This keeps the interview moving even when TTS fails.
-    setInterviewerState(STATE_LISTENING);
-  }
-};
-
-const createSubmissionMeta = () => ({
-  requestId: crypto.randomUUID(),
-  expectedCurrentQuestion: currentQuestionNum,
-});
-
-const submitAndProcess = async (answerText) => {
-  setSubmitting(true);
-  setInterviewerState(STATE_THINKING);
-  try {
-    const { requestId, expectedCurrentQuestion } = createSubmissionMeta();
-    const result = await submitTextAnswer(
-      id,
-      answerText,
-      requestId,
-      expectedCurrentQuestion
+  const runSpeechTurn = async (segments, onComplete) => {
+    const cleanSegments = (segments || []).filter(
+      (segment) => typeof segment === 'string' && segment.trim().length > 0
     );
-    processAnswerResult(result);
-  } catch (error) {
-    toast.error(error.response?.data?.message || 'Failed to submit answer');
-    setInterviewerState(STATE_LISTENING);
-  } finally {
-    setSubmitting(false);
-  }
-};
 
-const handleRecordingComplete = async (audioBlob) => {
-  setSubmitting(true);
-  setInterviewerState(STATE_THINKING);
-  try {
-    const data = await transcribeAudio(audioBlob);
-    const answerText =
-      data.text && !data.text.startsWith('[')
-        ? data.text
-        : 'The candidate provided a verbal response.';
+    setCurrentSpeechSegments(cleanSegments);
 
-    const { requestId, expectedCurrentQuestion } = createSubmissionMeta();
-    const result = await submitTextAnswer(
-      id,
-      answerText,
-      requestId,
-      expectedCurrentQuestion
-    );
-    processAnswerResult(result);
-  } catch (error) {
-    toast.error(error.response?.data?.message || 'Failed to submit answer');
-    setInterviewerState(STATE_LISTENING);
-  } finally {
-    setSubmitting(false);
-  }
-};
-
-const handleSubmitText = () => {
-  if (!textAnswer.trim()) return toast.error('Please type your answer.');
-  submitAndProcess(textAnswer);
-};
-
-const handleSubmitCode = async () => {
-  if (!code.trim()) return toast.error('Please write some code.');
-  setSubmitting(true);
-  setInterviewerState(STATE_THINKING);
-  try {
-    const { requestId, expectedCurrentQuestion } = createSubmissionMeta();
-    const result = await submitCode(
-      id,
-      code,
-      codeLanguage,
-      requestId,
-      expectedCurrentQuestion
-    );
-    setCodeEvaluation(result.evaluation);
-    toast.success(`Code evaluated: ${result.evaluation.score}/100`);
-
-    if (result.isComplete) {
-      setFarewellMessage(
-        'Thank you for completing the interview! I really enjoyed our conversation. Let me prepare your detailed feedback report...'
-      );
-      setInterviewerState(STATE_FAREWELL);
-      if (result.audio) {
-        setTimeout(() => {
-          setCurrentAudio(result.audio);
-          setAudioKey((prev) => prev + 1);
-        }, 100);
-        setTimeout(() => handleEndInterview(), 10000);
-      } else {
-        setTimeout(() => handleEndInterview(), 4000);
-      }
+    if (cleanSegments.length === 0 || !ttsController) {
+      onComplete?.();
       return;
     }
 
-    setTimeout(() => processAnswerResult(result), 2500);
-  } catch (error) {
-    toast.error('Failed to evaluate code');
-    setInterviewerState(STATE_LISTENING);
-  } finally {
-    setSubmitting(false);
-  }
-};
+    const turnId = speechTurnRef.current + 1;
+    speechTurnRef.current = turnId;
+    setInterviewerState(STATE_SPEAKING);
 
-const handleEndInterview = async () => {
-  setEnding(true);
-  try {
-    await endInterview(id);
-    navigate(`/feedback/${id}`);
-  } catch (error) {
-    toast.error('Failed to generate feedback');
-  } finally {
-    setEnding(false);
-  }
-};
+    try {
+      await ttsController.playSequence(cleanSegments);
+    } catch (error) {
+      if (
+        !ttsController.isCancelledError(error) &&
+        !ttsController.isTransientError?.(error)
+      ) {
+        console.error('Speech playback failed:', error.message);
+        toast.error('Voice playback failed. Please try "Hear Again".');
+      }
+    } finally {
+      if (speechTurnRef.current === turnId) {
+        onComplete?.();
+      }
+    }
+  };
+
+  useEffect(() => {
+    let isActive = true;
+
+    const loadInterview = async () => {
+      try {
+        const data = await getInterview(id);
+        if (!isActive) return;
+        setCurrentQuestionNum(data.currentQuestion);
+        setTotalQuestions(data.totalQuestions);
+
+        if (data.questions && data.questions.length > 0) {
+          const questionIndex = data.currentQuestion - 1;
+          setCurrentQuestion(data.questions[questionIndex] || data.questions[0]);
+        }
+
+        const interviewerMsgs = data.messages.filter(
+          (message) => message.role === 'interviewer'
+        );
+        if (interviewerMsgs.length > 0) {
+          setInterviewerText(interviewerMsgs[interviewerMsgs.length - 1].content);
+        }
+
+        const spokenText = location.state?.spokenText || data.lastSpokenText || '';
+
+        if (spokenText) {
+          runSpeechTurn([spokenText], () => {
+            if (isActive) {
+              setInterviewerState(STATE_LISTENING);
+            }
+          });
+        } else {
+          setInterviewerState(STATE_LISTENING);
+        }
+      } catch (error) {
+        if (!isActive) return;
+        toast.error('Failed to load interview');
+        navigate('/');
+      } finally {
+        if (isActive) {
+          setLoading(false);
+        }
+      }
+    };
+
+    loadInterview();
+
+    return () => {
+      isActive = false;
+      ttsController?.cancel();
+    };
+  }, [id, navigate, location.state]);
+
+  const resetAnswerFields = () => {
+    setTextAnswer('');
+    setCode('');
+    setCodeEvaluation(null);
+    setShowTextFallback(false);
+  };
+
+  const handleEndInterview = async () => {
+    if (ending) return;
+    setEnding(true);
+    try {
+      await endInterview(id);
+      navigate(`/feedback/${id}`);
+    } catch (error) {
+      toast.error('Failed to generate feedback');
+    } finally {
+      setEnding(false);
+    }
+  };
+
+  const processAnswerResult = (result) => {
+    if (result.isComplete) {
+      const farewellText =
+        result.spokenText ||
+        'Thank you for completing the interview. I have everything I need and I am preparing your detailed feedback report now.';
+
+      setFarewellMessage(farewellText);
+      setCurrentSpeechSegments([farewellText]);
+      setInterviewerState(STATE_FAREWELL);
+
+      runSpeechTurn([farewellText], () => {
+        handleEndInterview();
+      });
+      return;
+    }
+
+    setInterviewerText(result.response || '');
+    setCurrentQuestionNum(result.currentQuestion);
+    setCurrentQuestion(result.question);
+    resetAnswerFields();
+
+    const nextSpeechSegments = [result.response || '', result.question?.text || ''];
+    if (nextSpeechSegments.some((segment) => segment.trim().length > 0)) {
+      runSpeechTurn(nextSpeechSegments, () => {
+        setInterviewerState(STATE_LISTENING);
+      });
+    } else {
+      setInterviewerState(STATE_LISTENING);
+    }
+  };
+
+  const createSubmissionMeta = () => ({
+    requestId: crypto.randomUUID(),
+    expectedCurrentQuestion: currentQuestionNum,
+  });
+
+  const submitAndProcess = async (answerText) => {
+    if (submitting) return;
+    setSubmitting(true);
+    setInterviewerState(STATE_THINKING);
+
+    try {
+      const { requestId, expectedCurrentQuestion } = createSubmissionMeta();
+      const result = await submitTextAnswer(
+        id,
+        answerText,
+        requestId,
+        expectedCurrentQuestion
+      );
+      processAnswerResult(result);
+    } catch (error) {
+      toast.error(error.response?.data?.message || 'Failed to submit answer');
+      setInterviewerState(STATE_LISTENING);
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleRecordingComplete = async (audioBlob) => {
+    if (submitting) return;
+    setSubmitting(true);
+    setInterviewerState(STATE_THINKING);
+
+    try {
+      const data = await transcribeAudio(audioBlob);
+      const answerText =
+        data.text && !data.text.startsWith('[')
+          ? data.text
+          : 'The candidate provided a verbal response.';
+
+      const { requestId, expectedCurrentQuestion } = createSubmissionMeta();
+      const result = await submitTextAnswer(
+        id,
+        answerText,
+        requestId,
+        expectedCurrentQuestion
+      );
+      processAnswerResult(result);
+    } catch (error) {
+      toast.error(error.response?.data?.message || 'Failed to submit answer');
+      setInterviewerState(STATE_LISTENING);
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleSubmitText = () => {
+    if (!textAnswer.trim()) {
+      toast.error('Please type your answer.');
+      return;
+    }
+
+    submitAndProcess(textAnswer);
+  };
+
+  const handleSubmitCodeValue = async (codeValue) => {
+    if (submitting) return;
+    if (!codeValue.trim()) {
+      toast.error('Please write some code.');
+      return;
+    }
+
+    setSubmitting(true);
+    setInterviewerState(STATE_THINKING);
+
+    try {
+      const { requestId, expectedCurrentQuestion } = createSubmissionMeta();
+      const result = await submitCode(
+        id,
+        codeValue,
+        codeLanguage,
+        requestId,
+        expectedCurrentQuestion
+      );
+
+      setCodeEvaluation(result.evaluation || null);
+      if (result.evaluation?.score !== undefined) {
+        toast.success(`Code evaluated: ${result.evaluation.score}/100`);
+      }
+
+      processAnswerResult(result);
+    } catch (error) {
+      toast.error(error.response?.data?.message || 'Failed to evaluate code');
+      setInterviewerState(STATE_LISTENING);
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleSubmitCode = async () => {
+    await handleSubmitCodeValue(code);
+  };
 
   if (loading) {
     return (
@@ -342,15 +374,6 @@ const handleEndInterview = async () => {
           )}
         </div>
 
-        {currentAudio && (
-          <AudioPlayer
-            key={audioKey}
-            audioBase64={currentAudio}
-            autoPlay={true}
-            onEnded={handleAudioEnded}
-          />
-        )}
-
         {isFarewell && (
           <div className="interviewer-farewell-block">
             <p className="interviewer-farewell-text">{farewellMessage}</p>
@@ -361,13 +384,14 @@ const handleEndInterview = async () => {
         {!isFarewell && !isThinking && interviewerText && (
           <div className="interviewer-message-block">
             <p className="interviewer-message-text">{interviewerText}</p>
-            {isListening && currentAudio && (
+            {isListening && currentSpeechSegments.length > 0 && (
               <button
                 className="interviewer-hear-again-link"
-                onClick={() => {
-                  setAudioKey((prev) => prev + 1);
-                  setInterviewerState(STATE_SPEAKING);
-                }}
+                onClick={() =>
+                  runSpeechTurn(currentSpeechSegments, () => {
+                    setInterviewerState(STATE_LISTENING);
+                  })
+                }
               >
                 Hear Again
               </button>
@@ -548,10 +572,11 @@ const handleEndInterview = async () => {
                               const text =
                                 data.text || 'Verbal explanation provided.';
                               setCode(text);
-                              setTimeout(() => handleSubmitCode(), 100);
+                              await handleSubmitCodeValue(text);
                             } catch (error) {
-                              setCode('Verbal explanation provided.');
-                              setTimeout(() => handleSubmitCode(), 100);
+                              const fallbackText = 'Verbal explanation provided.';
+                              setCode(fallbackText);
+                              await handleSubmitCodeValue(fallbackText);
                             }
                           }}
                           disabled={submitting}

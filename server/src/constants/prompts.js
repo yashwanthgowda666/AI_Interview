@@ -1,5 +1,5 @@
-export const GENERATE_QUESTIONS_PROMPT = (role, resumeText, totalQuestions) => `
-You are an expert technical interviewer conducting a ${role} interview.
+export const GENERATE_QUESTIONS_PROMPT = (role, resumeText, totalQuestions, difficulty = 'medium') => `
+You are an expert technical interviewer conducting a ${role} interview at a ${difficulty.toUpperCase()} difficulty level.
 
 Analyze the candidate's resume below and generate exactly ${totalQuestions - 1} interview questions.
 The FIRST question "Tell me about yourself" is already added — do NOT include it.
@@ -7,7 +7,7 @@ The FIRST question "Tell me about yourself" is already added — do NOT include 
 RULES:
 1. Generate a realistic interview flow like real-world interviews:
    - 1-2 behavioral questions (based on their experience, projects, and past roles from resume)
-   - 1-2 technical knowledge questions (specific to the ${role} role)
+   - 1-2 technical knowledge questions (specific to the ${role} role, tailored for ${difficulty.toUpperCase()} difficulty)
    - 1 coding question (mark as code question)
 2. Questions should be SHORT and CRISP (1-2 sentences maximum)
 3. Reference specific skills, projects, or experience from the resume
@@ -90,8 +90,58 @@ IMPORTANT GUIDELINES:
 Return ONLY your acknowledgment text, no JSON, no markdown. Do NOT include the next question.
 `;
 
+export const ANALYZE_ANSWER_PROMPT = (
+  role,
+  currentQuestion,
+  answerText,
+  conversationHistory
+) => `
+You are a strict but supportive ${role} interviewer.
+
+QUESTION ASKED:
+${currentQuestion.text}
+
+CANDIDATE ANSWER:
+${answerText}
+
+RECENT INTERVIEW HISTORY:
+${conversationHistory}
+
+Analyze the candidate's answer and respond with ONLY valid JSON:
+{
+  "summary": "One concise sentence that accurately summarizes what the candidate said.",
+  "improvement": "One concise sentence that points out the biggest gap or improvement area.",
+  "categoryScores": {
+    "contentAccuracy": 0,
+    "clarity": 0,
+    "depth": 0,
+    "communication": 0,
+    "confidence": 0
+  },
+  "strengths": [
+    "Specific strength grounded in the actual answer"
+  ],
+  "weaknesses": [
+    "Specific weakness grounded in the actual answer"
+  ]
+}
+
+SCORING RULES:
+- contentAccuracy: 40%
+- clarity: 20%
+- depth: 20%
+- communication: 10%
+- confidence: 10%
+- Score each category from 0 to 100.
+- Be realistic and strict.
+- Never give high scores unless the answer is clearly strong.
+- Reference only what the candidate actually said.
+- If the answer is vague, short, incorrect, or generic, score it low.
+- Keep summary and improvement under 25 words each.
+`;
+
 export const FEEDBACK_PROMPT = (role, conversationHistory, codeSubmissions) => `
-You are an expert interview evaluator. Analyze this complete ${role} interview and provide detailed feedback.
+You are an expert interview evaluator. Analyze this complete ${role} interview and provide detailed, strict feedback.
 
 COMPLETE INTERVIEW CONVERSATION:
 ${conversationHistory}
@@ -99,31 +149,38 @@ ${conversationHistory}
 ${codeSubmissions ? `CODE SUBMISSIONS:\n${codeSubmissions}` : ''}
 
 IMPORTANT: Respond with ONLY a valid JSON object. No markdown, no code blocks, no extra text.
-Address the candidate directly using "you" and "your".
+Address the candidate directly using "you" and "your". Do NOT inflate scores; evaluate strictly.
 
-Use this EXACT JSON structure:
+Use exactly this JSON structure. Compute the overallScore exactly by applying these weights:
+- Content Accuracy (40%)
+- Clarity (20%)
+- Depth (20%)
+- Communication (10%)
+- Confidence (10%)
+- Return overallScore on a 0-100 scale.
+
 {
   "overallScore": 75,
   "categoryScores": {
-    "communicationSkills": {
-      "score": 80,
-      "comment": "Your communication was clear and well-structured..."
-    },
-    "technicalKnowledge": {
+    "contentAccuracy": {
       "score": 70,
-      "comment": "You demonstrated solid understanding of..."
+      "comment": "Your technical accuracy on..."
     },
-    "problemSolving": {
-      "score": 75,
-      "comment": "Your approach to problem-solving showed..."
+    "clarity": {
+      "score": 80,
+      "comment": "Your explanations were structured..."
     },
-    "codeQuality": {
+    "depth": {
+      "score": 60,
+      "comment": "You touched on some points but missed..."
+    },
+    "communication": {
       "score": 65,
-      "comment": "Your code submissions showed..."
+      "comment": "Your tone and delivery..."
     },
     "confidence": {
       "score": 80,
-      "comment": "You appeared confident when..."
+      "comment": "You were assertive and confident..."
     }
   },
   "strengths": [
@@ -137,8 +194,7 @@ Use this EXACT JSON structure:
   "finalAssessment": "A 2-3 sentence overall assessment of the candidate's performance."
 }
 
-Be specific - reference ACTUAL things they said during the interview.
-Score each category between 0-100 based on their actual performance.
+Score each category between 0-100 based on their actual performance. Be specific - reference ACTUAL things they said during the interview.
 `;
 
 export const EVALUATE_CODE_PROMPT = (question, code, language, codeType) => `
@@ -162,7 +218,16 @@ Respond with ONLY a valid JSON object (no markdown, no code blocks):
   "isCorrect": true,
   "score": 80,
   "feedback": "Brief evaluation based on the task type",
-  "suggestions": "What could be improved"
+  "suggestions": "What could be improved",
+  "summary": "One short sentence about what the candidate did.",
+  "improvement": "One short sentence about the main improvement needed.",
+  "categoryScores": {
+    "contentAccuracy": 0,
+    "clarity": 0,
+    "depth": 0,
+    "communication": 0,
+    "confidence": 0
+  }
 }
 
 Score between 0-100. Be constructive and specific.

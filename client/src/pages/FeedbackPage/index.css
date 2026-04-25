@@ -3,13 +3,13 @@
    ============================== */
 
 .feedback-page {
-  min-height: 100vh;
+  min-height: calc(100vh - 60px);
   background-color: #f8fafc;
-  padding: 40px 20px;
+  padding: 24px 16px 40px;
 }
 
 .feedback-container {
-  max-width: 800px;
+  width: min(100%, 800px);
   margin: 0 auto;
   display: flex;
   flex-direction: column;
@@ -41,7 +41,7 @@
 
 .feedback-heading {
   font-family: "Bree Serif", serif;
-  font-size: 36px;
+  font-size: clamp(2rem, 5vw, 2.25rem);
   color: #0f172a;
   margin: 0 0 8px 0;
 }
@@ -70,8 +70,8 @@
 }
 
 .feedback-score-circle {
-  width: 120px;
-  height: 120px;
+  width: clamp(100px, 28vw, 120px);
+  height: clamp(100px, 28vw, 120px);
   border-radius: 50%;
   border-width: 4px;
   border-style: solid;
@@ -84,7 +84,7 @@
 
 .feedback-score-number {
   font-family: "Bree Serif", serif;
-  font-size: 40px;
+  font-size: clamp(2rem, 6vw, 2.5rem);
   line-height: 1;
 }
 
@@ -117,8 +117,8 @@
 
 .feedback-scores-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
-  gap: 20px;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 16px;
 }
 
 /* Callout Blocks */
@@ -148,6 +148,7 @@
 .feedback-callout-header {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 10px;
 }
 
@@ -213,11 +214,13 @@
 .feedback-btn-primary {
   display: flex;
   align-items: center;
+  justify-content: center;
   gap: 8px;
   font-family: "Roboto", sans-serif;
   font-size: 15px;
   font-weight: 600;
-  padding: 12px 28px;
+  min-height: 48px;
+  padding: 12px 24px;
   background-color: #2563eb;
   color: #ffffff;
   border: none;
@@ -233,7 +236,8 @@
   font-family: "Roboto", sans-serif;
   font-size: 15px;
   font-weight: 600;
-  padding: 12px 28px;
+  min-height: 48px;
+  padding: 12px 24px;
   background-color: #ffffff;
   color: #2563eb;
   border: 2px solid #2563eb;
@@ -242,22 +246,15 @@
 }
 
 /* Responsive */
+@media (min-width: 1024px) {
+  .feedback-page {
+    padding: 40px 20px;
+  }
+}
+
 @media (max-width: 768px) {
   .feedback-page {
     padding: 24px 16px;
-  }
-
-  .feedback-heading {
-    font-size: 28px;
-  }
-
-  .feedback-score-circle {
-    width: 100px;
-    height: 100px;
-  }
-
-  .feedback-score-number {
-    font-size: 32px;
   }
 
   .feedback-scores-grid {

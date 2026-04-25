@@ -1,11 +1,3 @@
-// ============================================
-// LoginPage - Landing-Page Style Auth
-// ============================================
-// Top hero banner with value prop + features,
-// form card below. Inspired by Pramp/Interviewing.io.
-// Reference: useState, useContext, useNavigate - reference-react.md
-// Reference: React Icons - reference-react.md
-// ============================================
 
 import { useState, useContext } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -24,7 +16,6 @@ import toast from 'react-hot-toast';
 import './index.css';
 
 function LoginPage() {
-  // Form state - Reference: useState hook - reference-react.md
   const [isSignUp, setIsSignUp] = useState(false);
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
@@ -34,7 +25,6 @@ function LoginPage() {
   const { login } = useContext(AuthContext);
   const navigate = useNavigate();
 
-  // Handle form submission - Reference: async/await - reference-javascript.md
   const handleSubmit = async (e) => {
     e.preventDefault();
     setLoading(true);

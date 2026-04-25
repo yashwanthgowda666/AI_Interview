@@ -2,15 +2,19 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
+  flex-wrap: wrap;
   background-color: #0f172a;
-  padding: 0 24px;
-  height: 60px;
+  padding: 12px 16px;
+  gap: 12px 20px;
+  min-height: 60px;
 }
 
 .navbar-left {
   display: flex;
   align-items: center;
-  gap: 32px;
+  flex-wrap: wrap;
+  gap: 12px 20px;
+  min-width: 0;
 }
 
 .navbar-brand {
@@ -27,13 +31,14 @@
 
 .brand-text {
   font-family: 'Bree Serif', serif;
-  font-size: 18px;
+  font-size: clamp(1rem, 2vw, 1.125rem);
   color: #ffffff;
 }
 
 .nav-links {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 4px;
 }
 
@@ -45,6 +50,7 @@
   font-family: 'Roboto', sans-serif;
   font-size: 14px;
   color: #e2e8f0;
+  min-height: 40px;
   padding: 8px 14px;
   border-radius: 6px;
 }
@@ -61,11 +67,14 @@
 .navbar-right {
   display: flex;
   align-items: center;
+  min-width: 0;
 }
 
 .navbar-user-section {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
+  justify-content: flex-end;
   gap: 10px;
 }
 
@@ -78,6 +87,7 @@
   font-family: 'Roboto', sans-serif;
   font-size: 14px;
   color: #ffffff;
+  word-break: break-word;
 }
 
 .logout-btn {
@@ -90,10 +100,46 @@
   font-family: 'Roboto', sans-serif;
   font-size: 14px;
   color: #dc2626;
+  min-height: 40px;
   padding: 6px 10px;
   border-radius: 6px;
 }
 
 .logout-icon {
   font-size: 16px;
+}
+
+@media (min-width: 768px) {
+  .navbar-container {
+    padding: 12px 24px;
+  }
+
+  .navbar-left {
+    gap: 24px;
+  }
+}
+
+@media (max-width: 640px) {
+  .navbar-container {
+    align-items: stretch;
+  }
+
+  .navbar-left,
+  .navbar-right,
+  .navbar-user-section {
+    width: 100%;
+  }
+
+  .navbar-right {
+    justify-content: flex-start;
+  }
+
+  .nav-links {
+    width: 100%;
+  }
+
+  .nav-link {
+    flex: 1 1 auto;
+    justify-content: center;
+  }
 }

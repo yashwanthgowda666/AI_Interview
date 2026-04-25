@@ -6,7 +6,7 @@ export const uploadResume = async (req, res, next) => {
       return res.status(400).json({ success: false, message: 'No file uploaded. Please select a PDF.' });
     }
 
-    const extractedText = await resumeService.parseResumePDF(req.file.buffer);
+    const extractedText = await resumeService.parseResumePDF(req.file.buffer); // Converts PDF to text AI needs text not PDF.
 
     const resume = await resumeService.saveResume(
       req.user._id,
@@ -19,8 +19,7 @@ export const uploadResume = async (req, res, next) => {
       data: {
         resumeId: resume._id,
         fileName: resume.fileName,
-        preview: extractedText.substring(0, 500),
-        text: extractedText,
+        preview: extractedText.substring(0, 500), // show first 500 chars as preview instead of full text.        text: extractedText,
       },
     });
   } catch (error) {

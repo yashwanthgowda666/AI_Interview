@@ -1,10 +1,3 @@
-// ============================================
-// db.config.js - MongoDB Connection
-// ============================================
-// Connects to MongoDB Atlas using Mongoose.
-// Reference: mongoose.connect() - reference-mongodb.md
-// ============================================
-
 import mongoose from 'mongoose';
 
 const connectDB = async () => {

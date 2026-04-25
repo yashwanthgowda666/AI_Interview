@@ -1,12 +1,8 @@
-// ============================================
-// error.middleware.js - Global Error Handling
-// ============================================
 // Catches errors from anywhere in the app and
 // sends a clean error response to the client.
 //
 // Express 5.x automatically catches async errors,
 // so we don't need express-async-errors!
-// Reference: Error handling middleware - reference-backend.md
 // ============================================
 
 /**

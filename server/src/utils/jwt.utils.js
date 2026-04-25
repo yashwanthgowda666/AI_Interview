@@ -1,6 +1,3 @@
-// ============================================
-// jwt.utils.js - JWT Token Utilities
-// ============================================
 // JSON Web Tokens (JWT) are how we keep users
 // logged in after they authenticate.
 //
@@ -9,7 +6,6 @@
 // 2. Frontend stores the JWT in localStorage
 // 3. Frontend sends JWT with every API request
 // 4. Backend verifies the JWT on each request
-// Reference: jwt.sign(), jwt.verify() - reference-backend.md
 // ============================================
 
 import jwt from 'jsonwebtoken';

@@ -1,11 +1,3 @@
-// ============================================
-// User.model.js - User Database Schema
-// ============================================
-// Defines what a "User" looks like in our database.
-// Users sign in via email/password.
-// Reference: mongoose.Schema, mongoose.model - reference-mongodb.md
-// ============================================
-
 import mongoose from 'mongoose';
 
 const userSchema = new mongoose.Schema(
