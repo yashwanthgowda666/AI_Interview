@@ -19,7 +19,8 @@ export const uploadResume = async (req, res, next) => {
       data: {
         resumeId: resume._id,
         fileName: resume.fileName,
-        preview: extractedText.substring(0, 500), // show first 500 chars as preview instead of full text.        text: extractedText,
+        preview: extractedText.substring(0, 500), // show first 500 chars as preview
+        text: extractedText,
       },
     });
   } catch (error) {
